@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control Bancario PWA</title>
+    <link rel="manifest" href="data:application/json;base64,ewogICJuYW1lIjogIkZpbmFuemFzIEJpZW4iLAogICJzaG9ydF9uYW1lIjogIkZpbmFuemFzIiwKICAic3RhcnRfdXJsIjogIi4vaW5kZXguaHRtbCIsCiAgImRpc3BsYXkiOiAic3RhbmRhbG9uZSIsCiAgImJhY2tncm91bmRfY29sb3IiOiAiI2ZmZmZmZiIsCiAgInRoZW1lX2NvbG9yIjogIiMxYTczZTgiLAogICJpY29ucyI6IFsKICAgIHsKICAgICAgInNyYyI6ICJodHRwczovL2Nkbi1pY29ucy1wbmcuZmxhdGljb24uY29tLzUxMi8yODMwLzI4MzAyODQucG5nIiwKICAgICAgInNpemVzIjogIjUxMng1MTIiLAogICAgICAidHlwZSI6ICJpbWFnZS9wbmciCiAgICB9CiAgXQp9">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root { --primary: #1a73e8; --danger: #dc3545; --success: #28a745; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f7f9; margin: 0; padding: 15px; padding-bottom: 80px; }
+        header { background: var(--primary); color: white; padding: 20px; border-radius: 15px; text-align: center; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        #total-global { font-size: 1.4rem; font-weight: bold; margin: 10px 0; }
+        .btn-group { display: flex; gap: 10px; justify-content: center; }
+        button { border: none; padding: 10px 15px; border-radius: 8px; color: white; font-weight: bold; cursor: pointer; transition: 0.3s; }
+        .btn-excel { background: #217346; }
+        .btn-borrar { background: var(--danger); }
+        
+        .banco-card { background: white; border-radius: 12px; padding: 15px; margin-bottom: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); border-left: 5px solid var(--primary); }
+        .banco-card h3 { margin: 0 0 12px 0; color: #333; font-size: 1.1rem; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .input-group { display: flex; flex-direction: column; }
+        label { font-size: 0.75rem; color: #666; margin-bottom: 4px; font-weight: 600; }
+        input { padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 1rem; outline: none; transition: 0.2s; }
+        input:focus { border-color: var(--primary); }
+        
+        .res-container { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #eee; display: flex; justify-content: space-between; font-size: 0.9rem; }
+        .res-suma { color: var(--success); font-weight: bold; }
+        .res-bal { color: var(--primary); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div>Balance General</div>
+    <div id="total-global">$ 0.00</div>
+    <div class="btn-group">
+        <button class="btn-excel" onclick="exportarExcel()">Excel</button>
+        <button class="btn-borrar" onclick="borrarTodo()">Borrar</button>
+    </div>
+</header>
+
+<div id="lista-bancos"></div>
+
+<script>
+    const bancos = ["Iti", "Itau", "C6 1", "C6 2", "Pagbank", "Neon", "Inter", "Mercado pago 1", "Mercado pago 2", "Mercado pago 3", "Bemol", "Astro pay", "Revolut", "Do Brasil", "Santander", "Pan", "D.M", "Otros 1", "Otros 2", "Otros 3", "Otros 4"];
+    const container = document.getElementById('lista-bancos');
+
+    function init() {
+        container.innerHTML = '';
+        bancos.forEach(nombre => {
+            const data = JSON.parse(localStorage.getItem(nombre)) || { ent: 0, sal: 0 };
+            const card = document.createElement('div');
+            card.className = 'banco-card';
+            card.innerHTML = `
+                <h3>${nombre}</h3>
+                <div class="grid">
+                    <div class="input-group">
+                        <label>ENTRADAS</label>
+                        <input type="number" step="any" value="${data.ent || ''}" placeholder="0" oninput="actualizar('${nombre}', this.value, 'ent')">
+                    </div>
+                    <div class="input-group">
+                        <label>SALIDAS</label>
+                        <input type="number" step="any" value="${data.sal || ''}" placeholder="0" oninput="actualizar('${nombre}', this.value, 'sal')">
+                    </div>
+                </div>
+                <div class="res-container">
+                    <span class="res-suma">Total: <span id="s-${nombre}">${(Number(data.ent) + Number(data.sal)).toFixed(2)}</span></span>
+                    <span class="res-bal">Balance: <span id="b-${nombre}">${(Number(data.ent) - Number(data.sal)).toFixed(2)}</span></span>
+                </div>
+            `;
+            container.appendChild(card);
+        });
+        calcGlobal();
+    }
+
+    function actualizar(id, val, tipo) {
+        let data = JSON.parse(localStorage.getItem(id)) || { ent: 0, sal: 0 };
+        data[tipo] = parseFloat(val) || 0;
+        localStorage.setItem(id, JSON.stringify(data));
+        
+        document.getElementById(`s-${id}`).innerText = (data.ent + data.sal).toFixed(2);
+        document.getElementById(`b-${id}`).innerText = (data.ent - data.sal).toFixed(2);
+        calcGlobal();
+    }
+
+    function calcGlobal() {
+        let total = 0;
+        bancos.forEach(b => {
+            const d = JSON.parse(localStorage.getItem(b)) || { ent: 0, sal: 0 };
+            total += (d.ent - d.sal);
+        });
+        document.getElementById('total-global').innerText = '$ ' + total.toLocaleString('es-ES', {minimumFractionDigits: 2});
+    }
+
+    function borrarTodo() {
+        if(confirm("¿Borrar todos los datos de todos los bancos?")) {
+            localStorage.clear();
+            init();
+        }
+    }
+
+    function exportarExcel() {
+        const datosExcel = bancos.map(b => {
+            const d = JSON.parse(localStorage.getItem(b)) || { ent: 0, sal: 0 };
+            return { Banco: b, Entradas: d.ent, Salidas: d.sal, Total: d.ent+d.sal, Balance: d.ent-d.sal };
+        });
+        const ws = XLSX.utils.json_to_sheet(datosExcel);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Finanzas");
+        XLSX.writeFile(wb, "Reporte_Bancos.xlsx");
+    }
+
+    init();
+</script>
+</body>
+</html>
